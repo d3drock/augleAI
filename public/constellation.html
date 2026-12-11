@@ -1,0 +1,595 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Augle AI — Constellation</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&family=Inter+Tight:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink: #10110e; --paper: #f3f2ec; --soft: #b9bcb3; --muted: #7f8a84; --night: #0b0d0c;
+  --ease: cubic-bezier(.2, .7, .2, 1);
+  --accent: #f3f2ec;
+  --sans: 'Inter Tight', system-ui, sans-serif;
+  --serif: 'Instrument Serif', Georgia, serif;
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; background: var(--night); }
+body { margin: 0; color: var(--paper); font: 16px/1.5 var(--sans); background: var(--night); }
+a { color: inherit; }
+.mono { font-family: var(--mono); letter-spacing: .08em; }
+.serif { font-family: var(--serif); font-style: italic; font-weight: 400; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; border-radius: 4px; }
+
+/* constellation canvas, always behind the content */
+#sky {
+  position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0;
+  background-image: radial-gradient(circle, rgba(157, 255, 110, .12) 1px, transparent 1.5px);
+  transition: opacity .6s;
+}
+#sky.is-hover { cursor: pointer; }
+body::after { content: ""; position: fixed; inset: 0; z-index: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 50%, transparent 55%, rgba(0, 0, 0, .6)); }
+
+/* top bar + scroll progress */
+.bar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 3; height: 64px; padding: 0 24px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  background: linear-gradient(rgba(11, 13, 12, .9), rgba(11, 13, 12, 0));
+}
+.brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 20px; letter-spacing: -.03em; text-decoration: none; }
+.brand small { font: 400 11px var(--mono); letter-spacing: .14em; color: var(--muted); }
+.nav { display: flex; gap: 2px; }
+.nav a { position: relative; display: inline-flex; align-items: baseline; gap: 6px; padding: 10px; font-size: 14px; font-weight: 500; color: var(--soft); text-decoration: none; transition: color .3s; }
+.nav a .mono { font-size: 10px; opacity: .7; }
+.nav a i { position: absolute; left: 10px; right: 10px; bottom: 3px; height: 2px; background: var(--accent); transform: scaleX(var(--p, 0)); transform-origin: left; }
+.nav a:hover, .nav a.is-hot, .nav a[aria-current="true"] { color: var(--accent); }
+.btn { min-height: 38px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(243, 242, 236, .2); background: rgba(16, 17, 14, .6); color: var(--paper); font: 500 13px var(--sans); cursor: pointer; }
+.btn:hover { border-color: rgba(243, 242, 236, .5); }
+.progress { position: fixed; top: 0; left: 0; right: 0; height: 2px; z-index: 4; }
+.progress i { display: block; height: 100%; background: var(--accent); box-shadow: 0 0 12px var(--accent); transform: scaleX(0); transform-origin: left; transition: background .4s; }
+
+/* content floats over the sky; only the content itself takes the pointer */
+main { position: relative; z-index: 1; pointer-events: none; }
+main a, main button, .card, .topic-head { pointer-events: auto; }
+
+/* hover-reactive titles: lift, skew, open up, underline in the cluster accent */
+.t { position: relative; display: inline-flex; align-items: baseline; gap: .35em; text-decoration: none; transform-origin: left center; transition: transform .6s var(--ease), letter-spacing .6s var(--ease), color .35s, opacity .35s; }
+.t::after { content: ""; position: absolute; left: 0; right: 0; bottom: .02em; height: .055em; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform .6s var(--ease); }
+.t:hover, .t.is-hot, .t:focus-visible { transform: translate(.16em, -.04em) skewX(-7deg); letter-spacing: -.012em; color: var(--accent); }
+.t:hover::after, .t.is-hot::after, .t:focus-visible::after { transform: scaleX(1); }
+
+/* overview */
+.hero { min-height: 100vh; max-width: 52vw; padding: 96px 5vw 48px; display: flex; flex-direction: column; justify-content: center; gap: 18px; }
+.kicker { margin: 0; font-size: 11px; color: var(--muted); letter-spacing: .14em; }
+.hero h1 { margin: 0; font-size: clamp(22px, 2.4vw, 32px); font-weight: 500; letter-spacing: -.02em; }
+.titles { list-style: none; margin: 6px 0; padding: 0; display: grid; }
+.titles .t { font-size: clamp(36px, 8.2vh, 96px); line-height: 1.04; font-weight: 600; letter-spacing: -.05em; color: var(--paper); text-shadow: 0 2px 24px rgba(0, 0, 0, .6); }
+.titles .t .mono { font-size: 12px; font-weight: 400; letter-spacing: .08em; color: var(--accent); align-self: flex-start; margin-top: .9em; }
+.titles:has(.is-hot) .t:not(.is-hot) { opacity: .32; }
+.hint { margin: 0; font-size: 11px; color: var(--muted); letter-spacing: .12em; }
+
+/* topics: a column on the right, the focused cluster on the left */
+.topic { width: min(600px, 44vw); margin: 0 5vw 0 auto; padding: 24vh 0 16vh; display: grid; gap: 18px; }
+.topic-head { display: grid; gap: 10px; margin-bottom: 28px; }
+.topic-head .num { font-size: clamp(64px, 8vw, 112px); line-height: .85; color: var(--accent); }
+.topic-head h2 { margin: 0; font-size: clamp(48px, 6vw, 88px); line-height: .95; font-weight: 600; letter-spacing: -.05em; justify-self: start; }
+.topic-head p { margin: 0; max-width: 460px; font-size: 19px; color: var(--soft); }
+.card {
+  display: grid; gap: 10px; padding: 24px; border-radius: 18px;
+  background: rgba(16, 17, 14, .74); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
+  border: 1px solid rgba(243, 242, 236, .12);
+  transition: opacity .8s var(--ease), transform .8s var(--ease), border-color .3s, box-shadow .3s;
+}
+.card .kicker { color: var(--accent); }
+.card h3 { margin: 0; font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
+.card p { margin: 0; color: var(--soft); }
+.card .note { font: 11px var(--mono); color: var(--muted); }
+.card ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.card li { display: grid; grid-template-columns: 130px 1fr; gap: 4px 14px; padding: 10px 0; border-top: 1px solid rgba(243, 242, 236, .1); font-size: 14px; color: var(--soft); }
+.card li b { color: var(--paper); font-weight: 600; }
+.card li em { grid-column: 2; justify-self: start; font: normal 10px var(--mono); letter-spacing: .08em; padding: 2px 6px; border-radius: 3px; background: var(--accent); color: var(--ink); }
+.card.is-active { border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 1px color-mix(in srgb, var(--accent) 40%, transparent), 0 24px 60px -24px color-mix(in srgb, var(--accent) 50%, transparent); }
+
+/* scroll reveals, staggered */
+.reveal { opacity: 0; transform: translateY(32px); }
+.topic-head.reveal { transition: opacity .9s var(--ease), transform .9s var(--ease); }
+.reveal.in { opacity: 1; transform: none; transition-delay: calc(var(--i, 0) * 90ms), calc(var(--i, 0) * 90ms), 0s, 0s; }
+.flash { animation: flash 1.2s var(--ease); }
+@keyframes flash { 40% { box-shadow: 0 0 0 6px color-mix(in srgb, var(--accent) 55%, transparent); } }
+
+.cta { width: auto; margin: 0 auto; padding: 30vh 5vw; display: grid; justify-items: center; }
+.cta > div { max-width: 820px; padding: 64px 48px; border-radius: 28px; text-align: center; display: grid; justify-items: center; gap: 22px; background: rgba(16, 17, 14, .82); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); border: 1px solid rgba(243, 242, 236, .12); pointer-events: auto; }
+.cta h2 { margin: 0; font-size: clamp(40px, 6vw, 88px); line-height: .95; font-weight: 600; letter-spacing: -.05em; }
+.cta h2 .serif { color: #3fe07d; letter-spacing: -.02em; }
+.cta p { margin: 0; max-width: 480px; font-size: 18px; color: var(--soft); }
+.pill { display: inline-flex; align-items: center; min-height: 46px; padding: 0 24px; border-radius: 999px; background: #3fe07d; color: var(--ink); font-weight: 600; text-decoration: none; }
+.pill:hover { background: #5bf094; }
+footer { position: relative; z-index: 1; display: flex; justify-content: space-between; gap: 12px; padding: 24px 5vw 32px; font-size: 13px; color: var(--muted); }
+
+.tip { position: fixed; z-index: 5; max-width: 260px; padding: 10px 12px; display: grid; gap: 3px; font-size: 13px; pointer-events: none; transform: translate(16px, 16px); background: rgba(16, 17, 14, .86); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); border: 1px solid rgba(243, 242, 236, .14); border-radius: 12px; }
+.tip[hidden] { display: none; }
+.tip span:first-child { font: 10px var(--mono); letter-spacing: .1em; color: var(--accent); }
+.tip p { margin: 0; color: var(--soft); }
+
+@media (max-width: 820px) {
+  .nav { overflow-x: auto; max-width: 52vw; }
+  .brand small { display: none; }
+  .hero { max-width: none; }
+  .topic { width: auto; margin: 0 16px; }
+  .card li { grid-template-columns: 1fr; }
+  .card li em { grid-column: 1; }
+  body:not([data-active="overview"]) #sky { opacity: .5; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .reveal { opacity: 1; transform: none; }
+  .t, .t::after, .card { transition: none; }
+}
+</style>
+</head>
+<body data-active="overview">
+<canvas id="sky" aria-hidden="true"></canvas>
+<header class="bar">
+  <a class="brand" href="#top" data-overview>
+    <svg width="24" height="24" viewBox="0 0 28 28" fill="none" aria-hidden="true"><circle cx="14" cy="14" r="12" stroke="currentColor" stroke-width="2.2"/><circle cx="14" cy="14" r="5" fill="currentColor"/><path d="M2 14h5M21 14h5" stroke="currentColor" stroke-width="2.2"/></svg>
+    augle <small>CONSTELLATION</small>
+  </a>
+  <nav class="nav" aria-label="Sections"></nav>
+  <button class="btn" type="button" data-overview>Overview ↺</button>
+</header>
+<div class="progress" aria-hidden="true"><i></i></div>
+<main></main>
+<footer><span>© 2026 Augle AI</span><span>Engineered in Mumbai, India</span></footer>
+<div class="tip" hidden></div>
+
+<script>
+// shortcut: the site has no real booking link yet; swap in the scheduling/contact URL when it exists.
+const BOOKING_URL = "mailto:";
+
+// ── data: one cluster per part of the Augle site ──
+const CLUSTERS = [
+  { id: "vision", num: "01", title: "Vision", blurb: "Cameras and models that turn a production line into data you can act on.", accent: "#9DFF6E" },
+  { id: "robotics", num: "02", title: "Robotics", blurb: "Vision-guided robots that adapt to each part instead of a fixed program.", accent: "#FFB547" },
+  { id: "quality", num: "03", title: "Quality", blurb: "Every part checked to the same standard, every shift.", accent: "#FF7A59" },
+  { id: "deployment", num: "04", title: "Deployment", blurb: "No rip-and-replace. Augle works alongside the line you already have.", accent: "#3FE07D" },
+  { id: "services", num: "05", title: "Services", blurb: "One partner from the first site visit to years of support.", accent: "#7CC8FF" },
+  { id: "company", num: "06", title: "Company", blurb: "Engineered in Mumbai, India.", accent: "#E8D9B5" },
+];
+const STEPS = ["Identification & scoping", "Hardware sourcing", "Software development", "Build & customise", "Deployment", "End-to-end testing", "Maintenance", "Post-sale support"];
+// Parents are listed before their children.
+const ITEMS = [
+  { id: "v2d", parent: "vision", label: "2D image processing", text: "Read, measure, sort and count parts from a standard camera feed." },
+  { id: "v-read", parent: "v2d", label: "Read", text: "Read what is on a part from the camera feed." },
+  { id: "v-measure", parent: "v2d", label: "Measure", text: "Measure part size from a standard camera.", tag: "SIZE" },
+  { id: "v-sort", parent: "v2d", label: "Sort", text: "Sort parts by what the camera sees." },
+  { id: "v-count", parent: "v2d", label: "Count", text: "Count parts as they pass the camera." },
+  { id: "v3d", parent: "vision", label: "3D point clouds", text: "Depth cameras capture shape, not just pixels, so robots know where a part is and how it sits." },
+  { id: "v-depth", parent: "v3d", label: "Depth map", text: "Shape captured as depth, not just pixels.", tag: "DEPTH MAP" },
+  { id: "v-pose", parent: "v3d", label: "Part position", text: "Where a part is and how it sits, handed to the robot." },
+  { id: "r-bin", parent: "robotics", label: "Bin picking", text: "Locate and grab randomly placed parts straight from a bin, with no fixtures or trays." },
+  { id: "r-grasp", parent: "r-bin", label: "Grasp point", text: "The pick location found on each part in the bin.", tag: "GRASP POINT" },
+  { id: "r-mill", parent: "robotics", label: "Robot milling", text: "Toolpaths that follow the real part on the table, not only the CAD model." },
+  { id: "r-path", parent: "r-mill", label: "Live toolpath", text: "A toolpath fitted to the part actually on the table.", tag: "TOOLPATH · LIVE" },
+  { id: "r-laser", parent: "robotics", label: "Laser cutting", text: "Find seams and edges on each sheet so every cut lands where it should." },
+  { id: "r-seam", parent: "r-laser", label: "Seam finding", text: "Seams and edges located on every sheet before the cut.", tag: "SEAM FOUND" },
+  { id: "q-insp", parent: "quality", label: "Component inspection", text: "Catch defects and dimension errors before a part moves down the line." },
+  { id: "q-defect", parent: "q-insp", label: "Defect detection", text: "Damage like a chipped edge, flagged before the part moves on.", tag: "DEFECT · CHIP" },
+  { id: "q-tol", parent: "q-insp", label: "Tolerance check", text: "Dimensions checked against tolerance on every part.", tag: "Ø IN TOLERANCE" },
+  { id: "q-surf", parent: "quality", label: "Surface finishing", text: "Map the surface in 3D, then grind, polish or paint it evenly." },
+  { id: "q-height", parent: "q-surf", label: "Height map", text: "The surface mapped in 3D before finishing.", tag: "HEIGHT MAP" },
+  { id: "q-finish", parent: "q-surf", label: "Grind · polish · paint", text: "Finishing applied evenly across the mapped surface." },
+  { id: "d-mount", parent: "deployment", label: "Mount", text: "Fit a camera over the belt or cell. No changes to the machine itself." },
+  { id: "d-deploy", parent: "deployment", label: "Deploy", text: "Vision models trained on your parts, running on site." },
+  { id: "d-integrate", parent: "deployment", label: "Integrate", text: "Connect to your robots, PLCs and existing workflow." },
+  { id: "d-robots", parent: "d-integrate", label: "Robots", text: "Augle talks to the robots already on your line." },
+  { id: "d-plcs", parent: "d-integrate", label: "PLCs", text: "Augle connects to the PLCs that run your line." },
+  { id: "d-act", parent: "deployment", label: "Act", text: "The system sees, decides and triggers the right action, every cycle." },
+  ...STEPS.map((label, i) => ({ id: `s${i + 1}`, parent: "services", label, text: `Step ${i + 1} of ${STEPS.length}, from the first site visit to years of support.` })),
+  { id: "c-founder", parent: "company", label: "Owais Chunawala", text: "Founder · IIT Bombay. Built by people who’ve worked on machines, not just models." },
+  { id: "c-eureka", parent: "company", label: "Eureka! 2018", text: "Winner", tag: "[DETAIL ABOUT THE EUREKA! 2018 WIN]" },
+  { id: "c-ntust", parent: "company", label: "NTUST", text: "Finalist", tag: "[DETAIL ABOUT THE NTUST FINAL]" },
+  { id: "c-incubate", parent: "company", label: "I-NCUBATE", text: "Cohort", tag: "[DETAIL ABOUT THE I-NCUBATE COHORT]" },
+  { id: "c-mumbai", parent: "company", label: "Mumbai, India", text: "Engineered in Mumbai, India." },
+];
+// Where parts of the site depend on each other.
+const CROSS = [["v3d", "r-bin"], ["v3d", "q-surf"], ["v2d", "q-insp"], ["d-mount", "vision"], ["d-robots", "robotics"], ["d-deploy", "s5"], ["q-height", "v-depth"]];
+
+const CLUSTER = Object.fromEntries(CLUSTERS.map((c) => [c.id, c]));
+const ACCENT = { overview: "#F3F2EC", ...Object.fromEntries(CLUSTERS.map((c) => [c.id, c.accent])) };
+const ITEM = Object.fromEntries(ITEMS.map((i) => [i.id, i]));
+const kids = (parent) => ITEMS.filter((i) => i.parent === parent);
+const clusterOf = (id) => (id in ACCENT ? id : clusterOf(ITEM[id].parent));
+const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]);
+const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+// ── force simulation (sim start) ──
+function buildGraph() {
+  const byId = new Map();
+  const add = (id, cluster, label, level, x, y) => {
+    const charW = [7, 4.8, 3.3, 3][level]; // half label width per character, so labels don't collide
+    byId.set(id, {
+      id, cluster, label, level, x, y, vx: 0, vy: 0, lift: 0,
+      r: [22, 14, 6, 4][level], charge: [300, 200, 25, 20][level],
+      col: Math.max([44, 30, 18, 18][level], label.length * charW),
+      // each node gets its own pair of incommensurate frequencies, so the dance never repeats in step
+      f1: 0.0006 + Math.random() * 0.0006, f2: 0.0009 + Math.random() * 0.0007, p1: Math.random() * 6.283, p2: Math.random() * 6.283,
+    });
+  };
+  add("overview", "overview", "augle", 0, 0, 0);
+  CLUSTERS.forEach((c, i) => { const a = (i / CLUSTERS.length) * Math.PI * 2 - Math.PI / 2; add(c.id, c.id, c.title, 1, Math.cos(a) * 340, Math.sin(a) * 340); });
+  for (const it of ITEMS) {
+    const p = byId.get(it.parent), sib = kids(it.parent);
+    const a = (sib.indexOf(it) / sib.length) * Math.PI * 2 + Math.atan2(p.y, p.x); // siblings in order, so the services chain forms a ring
+    add(it.id, p.cluster, it.label, p.level === 1 ? 2 : 3, p.x + Math.cos(a) * 70, p.y + Math.sin(a) * 70);
+  }
+  const es = [];
+  const link = (a, b, len, k, cross = false) => es.push({ a: byId.get(a), b: byId.get(b), len, k, cross });
+  CLUSTERS.forEach((c) => link("overview", c.id, 340, 0.08));
+  ITEMS.forEach((it) => link(it.parent, it.id, byId.get(it.parent).level === 1 ? 95 : 55, 0.12));
+  STEPS.slice(1).forEach((_, i) => link(`s${i + 1}`, `s${i + 2}`, 80, 0.04));
+  CROSS.forEach(([a, b]) => link(a, b, 260, 0.006, true));
+  return { byId, ns: [...byId.values()], es };
+}
+
+// pw: pointer in world space { x, y, r, push } or null
+function tick(ns, es, alpha, t, drift, pw) {
+  for (let i = 0; i < ns.length; i++) {
+    const a = ns[i];
+    for (let j = i + 1; j < ns.length; j++) {
+      const b = ns[j];
+      let dx = b.x - a.x, dy = b.y - a.y, d2 = dx * dx + dy * dy;
+      if (d2 < 1) { dx = Math.random() - 0.5; dy = Math.random() - 0.5; d2 = 1; }
+      const d = Math.sqrt(d2);
+      const fa = (b.charge * alpha) / d2, fb = (a.charge * alpha) / d2; // many-body repulsion, ~1/d like d3
+      a.vx -= dx * fa; a.vy -= dy * fa;
+      b.vx += dx * fb; b.vy += dy * fb;
+      const min = a.col + b.col; // collision on node + label footprint, as a position fix so it always holds
+      if (d < min) {
+        const push = ((min - d) / d) * 0.25;
+        a.x -= dx * push; a.y -= dy * push;
+        b.x += dx * push; b.y += dy * push;
+      }
+    }
+  }
+  for (const e of es) {
+    const dx = e.b.x - e.a.x, dy = e.b.y - e.a.y, d = Math.hypot(dx, dy) || 1;
+    const f = ((d - e.len) / d) * e.k * alpha;
+    e.a.vx += dx * f; e.a.vy += dy * f;
+    e.b.vx -= dx * f; e.b.vy -= dy * f;
+  }
+  for (const n of ns) {
+    if (n.level === 0) { n.x = n.y = n.vx = n.vy = 0; continue; } // the Augle core is pinned at the origin
+    if (drift) { // harmonic drift: two sines per axis keep the web dancing when idle
+      const m = drift * (n.level === 1 ? 0.6 : 1);
+      n.vx += (Math.sin(t * n.f1 + n.p1) + 0.5 * Math.sin(t * n.f2 * 1.7 + n.p2)) * m;
+      n.vy += (Math.cos(t * n.f2 + n.p2) + 0.5 * Math.cos(t * n.f1 * 1.3 + n.p1)) * m;
+    }
+    if (pw) {
+      const dx = n.x - pw.x, dy = n.y - pw.y, d = Math.hypot(dx, dy);
+      if (d > 0.5 && d < pw.r) { const f = (1 - d / pw.r) ** 2 * pw.push; n.vx += (dx / d) * f; n.vy += (dy / d) * f; }
+    }
+    n.vx = (n.vx - n.x * 0.002 * alpha) * 0.6;
+    n.vy = (n.vy - n.y * 0.002 * alpha) * 0.6;
+    n.x += n.vx; n.y += n.vy;
+  }
+}
+// ── (sim end) ──
+
+const DRIFT = reduce ? 0 : 0.06;
+const PUSH = reduce ? 0 : 0.35;
+const ALPHA_FLOOR = 0.1; // the sim never fully cools, so the web keeps moving
+
+// ── build the page from the data ──
+const nav = document.querySelector(".nav");
+nav.innerHTML = CLUSTERS.map((c) => `<a href="#${c.id}" data-hot="${c.id}" style="--accent:${c.accent}"><span class="mono">${c.num}</span>${c.title}<i></i></a>`).join("");
+
+const card = (c, it, i) => {
+  const sub = kids(it.id);
+  const top = it.tag && !sub.length && it.tag.startsWith("[") ? `<p class="note">${esc(it.tag)}</p>` : "";
+  return `<article class="card reveal" data-node="${it.id}" style="--i:${i % 3}">
+    <span class="mono kicker">${c.num}.${String(i + 1).padStart(2, "0")}</span>
+    <h3>${esc(it.label)}</h3>
+    <p>${esc(it.text)}</p>${top}
+    ${sub.length ? `<ul>${sub.map((k) => `<li data-node="${k.id}"><b>${esc(k.label)}</b><span>${esc(k.text)}</span>${k.tag ? `<em>${esc(k.tag)}</em>` : ""}</li>`).join("")}</ul>` : ""}
+  </article>`;
+};
+
+document.querySelector("main").innerHTML = `
+  <section class="hero" id="top" data-cluster="overview">
+    <p class="kicker mono">COMPUTER VISION FOR INDUSTRIAL AUTOMATION</p>
+    <h1>Everything Augle <span class="serif">can see.</span></h1>
+    <ol class="titles">${CLUSTERS.map((c) => `<li><a class="t" href="#${c.id}" data-hot="${c.id}" style="--accent:${c.accent}"><span class="mono">${c.num}</span><span>${c.title}</span></a></li>`).join("")}</ol>
+    <p class="hint mono">HOVER A TITLE · CLICK ANY NODE · SCROLL TO EXPLORE ↓</p>
+  </section>
+  ${CLUSTERS.map((c) => `
+  <section class="topic" id="${c.id}" data-cluster="${c.id}" style="--accent:${c.accent}">
+    <header class="topic-head reveal" data-node="${c.id}">
+      <span class="serif num">${c.num}</span>
+      <h2 class="t" data-hot="${c.id}">${c.title}</h2>
+      <p>${esc(c.blurb)}</p>
+    </header>
+    ${kids(c.id).map((it, i) => card(c, it, i)).join("")}
+  </section>`).join("")}
+  <section class="topic cta" id="contact" data-cluster="overview">
+    <div class="reveal" data-node="overview">
+      <h2>Give your line a pair of <span class="serif">eyes.</span></h2>
+      <p>Tell us the process. We’ll scope it, build it and keep it running.</p>
+      <a class="pill" href="${BOOKING_URL}">Book a consultation</a>
+    </div>
+  </section>`;
+
+// staggered reveal as blocks scroll into view
+const io = new IntersectionObserver((entries) => {
+  for (const e of entries) if (e.isIntersecting) { e.target.classList.add("in"); io.unobserve(e.target); }
+}, { threshold: 0.12, rootMargin: "0px 0px -6% 0px" });
+document.querySelectorAll(".reveal").forEach((el) => io.observe(el));
+
+// ── scroll drives which cluster the camera follows ──
+const sections = [...document.querySelectorAll("main section")];
+const navLinks = Object.fromEntries([...nav.children].map((a) => [a.dataset.hot, a]));
+const bar = document.querySelector(".progress i");
+let active = "overview", activeNode = null, activeEl = null, ticking = false;
+
+function measure() {
+  ticking = false;
+  const H = innerHeight, mid = H * 0.5, max = document.documentElement.scrollHeight - H;
+  bar.style.transform = `scaleX(${max > 0 ? scrollY / max : 0})`;
+  let sec = sections[0];
+  for (const s of sections) {
+    const r = s.getBoundingClientRect();
+    navLinks[s.id]?.style.setProperty("--p", clamp((mid - r.top) / r.height, 0, 1));
+    if (r.top <= mid && r.bottom > mid) sec = s;
+  }
+  // the block nearest the middle of the screen is the one being read
+  let best = null, bd = H * 0.45;
+  for (const el of sec.querySelectorAll(".card, .topic-head, .cta > div")) {
+    const r = el.getBoundingClientRect(), d = Math.abs(r.top + r.height / 2 - mid);
+    if (d < bd) { bd = d; best = el; }
+  }
+  const a = sec.dataset.cluster;
+  if (a !== active) {
+    active = a;
+    document.body.dataset.active = a;
+    document.body.style.setProperty("--accent", ACCENT[a]);
+    for (const [id, l] of Object.entries(navLinks)) l.setAttribute("aria-current", String(id === a));
+  }
+  if (best !== activeEl) {
+    activeEl?.classList.remove("is-active");
+    best?.classList.add("is-active");
+    activeEl = best;
+    activeNode = best?.dataset.node ?? null;
+  }
+}
+const schedule = () => { if (!ticking) { ticking = true; requestAnimationFrame(measure); } };
+addEventListener("scroll", () => {
+  // things move under a still pointer while scrolling and no pointer event fires, so drop hover state
+  if (hot) { hoverNode = null; tip.hidden = true; sky.classList.remove("is-hover"); setHot(null); }
+  schedule();
+}, { passive: true });
+
+// ── constellation ──
+const sky = document.getElementById("sky");
+const ctx = sky.getContext("2d");
+const { ns, es, byId } = buildGraph();
+for (let i = 0; i < 150; i++) tick(ns, es, 1, 0, 0, null); // pre-settle so the first frame isn't a burst
+let alpha = 0.6, W = 0, H = 0, dpr = 1;
+const cam = { wx: 0, wy: 0, k: 0.5, ax: 0, ay: 0 }; // world point (wx, wy) sits at screen anchor (ax, ay)
+let snap = true, ptr = null, hoverNode = null, hot = null;
+
+function resize() {
+  W = innerWidth; H = innerHeight; dpr = devicePixelRatio || 1;
+  sky.width = W * dpr; sky.height = H * dpr;
+  schedule();
+}
+addEventListener("resize", resize);
+resize();
+
+const toWorld = (sx, sy) => [cam.wx + (sx - cam.ax) / cam.k, cam.wy + (sy - cam.ay) / cam.k];
+function nodeAt(sx, sy) {
+  const [wx, wy] = toWorld(sx, sy);
+  let best = null, bd = Infinity;
+  for (const n of ns) {
+    const d = Math.hypot(n.x - wx, n.y - wy);
+    if (d < Math.max(n.r + 4, 14 / cam.k) && d < bd) { best = n; bd = d; }
+  }
+  return best;
+}
+
+function cameraTarget() {
+  const wide = W > 820;
+  if (active === "overview") {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+    for (const n of ns) { x0 = Math.min(x0, n.x); x1 = Math.max(x1, n.x); y0 = Math.min(y0, n.y); y1 = Math.max(y1, n.y); }
+    const bw = x1 - x0 + 200, bh = y1 - y0 + 140;
+    return { wx: (x0 + x1) / 2, wy: (y0 + y1) / 2, k: Math.min((wide ? W * 0.55 : W) / bw, (H - 110) / bh), ax: wide ? W * 0.71 : W / 2, ay: H * 0.54 };
+  }
+  // drift from the hub toward whatever is being read, so scrolling walks through the cluster
+  const hub = byId.get(active), n = byId.get(activeNode) ?? hub;
+  return {
+    wx: hub.x + (n.x - hub.x) * 0.35, wy: hub.y + (n.y - hub.y) * 0.35,
+    k: clamp(Math.min(wide ? W * 0.46 : W, H) / 520, 0.7, 2),
+    ax: wide ? W * 0.27 : W / 2, ay: wide ? H * 0.52 : H * 0.3,
+  };
+}
+
+function draw(t) {
+  const k = cam.k, ox = cam.ax - cam.wx * k, oy = cam.ay - cam.wy * k;
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, sky.width, sky.height);
+  ctx.setTransform(dpr * k, 0, 0, dpr * k, dpr * ox, dpr * oy);
+
+  const fc = hot?.cluster && hot.cluster !== "overview" ? hot.cluster : active !== "overview" ? active : null;
+  const focusN = hoverNode ?? (hot?.node ? byId.get(hot.node) : null);
+  const act = activeNode ? byId.get(activeNode) : null;
+  const lit = new Set();
+  if (focusN) { lit.add(focusN.id); for (const e of es) if (e.a === focusN || e.b === focusN) { lit.add(e.a.id); lit.add(e.b.id); } }
+  const pw = ptr ? toWorld(ptr.x, ptr.y) : null, R = 160 / k;
+  const dimmed = (n) => n.level > 0 && !lit.has(n.id) && ((fc && n.cluster !== fc) || (focusN && n.cluster !== focusN.cluster));
+
+  // edges: cluster in focus glows, edges near the pointer brighten
+  ctx.lineCap = "round";
+  for (const e of es) {
+    const c = ACCENT[e.b.cluster];
+    let a = e.cross ? 0.2 : 0.4;
+    if (fc) a = e.a.cluster === fc || e.b.cluster === fc ? (e.cross ? 0.4 : 0.75) : 0.08;
+    if (focusN) a = e.a === focusN || e.b === focusN ? 0.95 : a * 0.5;
+    if (act && (e.a === act || e.b === act)) a = Math.max(a, 0.9);
+    const near = pw ? Math.max(0, 1 - Math.min(Math.hypot(e.a.x - pw[0], e.a.y - pw[1]), Math.hypot(e.b.x - pw[0], e.b.y - pw[1])) / R) : 0;
+    a = Math.min(1, a + near * 0.55);
+    ctx.globalAlpha = a;
+    ctx.strokeStyle = ctx.shadowColor = c;
+    ctx.shadowBlur = 5 + near * 12 + (a > 0.8 ? 6 : 0);
+    ctx.lineWidth = ((e.a.level + e.b.level <= 1 ? 1.8 : 1) + near) / k;
+    ctx.setLineDash(e.cross ? [4 / k, 6 / k] : []);
+    ctx.beginPath(); ctx.moveTo(e.a.x, e.a.y); ctx.lineTo(e.b.x, e.b.y); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  // nodes
+  for (const n of ns) {
+    const c = ACCENT[n.cluster];
+    ctx.globalAlpha = dimmed(n) ? 0.22 : 1;
+    ctx.shadowColor = c;
+    ctx.shadowBlur = n === focusN ? 16 : 8;
+    if (n.level === 0) {
+      ctx.strokeStyle = ctx.fillStyle = c; ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 0.42, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(n.x - n.r - 10, n.y); ctx.lineTo(n.x - n.r + 6, n.y); ctx.moveTo(n.x + n.r - 6, n.y); ctx.lineTo(n.x + n.r + 10, n.y); ctx.stroke();
+    } else if (n.level === 1) {
+      const pulse = 1 + (reduce ? 0 : Math.sin(t * 0.002 + n.p1) * 0.08) + (n.cluster === fc ? 0.25 : 0);
+      const gr = ctx.createRadialGradient(n.x, n.y, 0, n.x, n.y, n.r * 3 * pulse);
+      gr.addColorStop(0, c + "55"); gr.addColorStop(1, c + "00");
+      ctx.shadowBlur = 0; ctx.fillStyle = gr;
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 3 * pulse, 0, Math.PI * 2); ctx.fill();
+      ctx.shadowBlur = 10; ctx.fillStyle = "#0B0D0C"; ctx.strokeStyle = c; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = c; ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 0.36, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = n.level === 2 ? c : "#0B0D0C"; ctx.strokeStyle = c; ctx.lineWidth = 1.4;
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    }
+    if (n === act || n === focusN) {
+      ctx.globalAlpha = 1; ctx.strokeStyle = c; ctx.lineWidth = 1.5 / k;
+      ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 7 + (reduce ? 0 : Math.sin(t * 0.004) * 2), 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+
+  // labels lift, open up and underline when their node is hovered or being read
+  ctx.shadowBlur = 0; ctx.textAlign = "center"; ctx.textBaseline = "top";
+  const canSpace = "letterSpacing" in ctx;
+  const leafBase = clamp((k - 0.95) / 0.5, 0, 1);
+  for (const n of ns) {
+    const want = n === focusN || n === act || (n.level === 1 && hot?.cluster === n.id) ? 1 : 0;
+    n.lift += (want - n.lift) * (reduce ? 1 : 0.14);
+    const dim = dimmed(n), c = ACCENT[n.cluster];
+    if (canSpace) ctx.letterSpacing = `${n.lift * 1.2}px`;
+    if (n.level === 0) {
+      ctx.globalAlpha = dim ? 0.2 : 1; ctx.fillStyle = c;
+      ctx.font = `700 ${22 * Math.max(1, 0.8 / k)}px 'Inter Tight', sans-serif`;
+      ctx.fillText("augle", n.x, n.y + n.r + 10);
+    } else if (n.level === 1) {
+      const s = Math.max(1, 0.8 / k); // hub titles stay readable when zoomed out
+      const y = n.y + n.r + 8 * s - n.lift * 5;
+      ctx.globalAlpha = dim ? 0.25 : 1;
+      ctx.fillStyle = c; ctx.font = `500 ${10 * s}px 'JetBrains Mono', monospace`;
+      ctx.fillText(CLUSTER[n.id].num, n.x, y);
+      ctx.fillStyle = n.lift > 0.3 ? c : "#F3F2EC"; ctx.font = `600 ${17 * s}px 'Inter Tight', sans-serif`;
+      ctx.fillText(n.label, n.x, y + 13 * s);
+      if (n.lift > 0.01) { const w = ctx.measureText(n.label).width; ctx.fillStyle = c; ctx.fillRect(n.x - w / 2, y + 13 * s + 21 * s, w * n.lift, 1.6 * s); }
+    } else {
+      let a = Math.max(leafBase * 0.8, n.cluster === fc ? 0.85 : 0, n.lift);
+      if (dim) a *= 0.2;
+      if (a < 0.02) continue;
+      ctx.globalAlpha = a;
+      ctx.fillStyle = n.lift > 0.3 ? c : n.level === 2 ? "#C9D2CC" : "#8E9992";
+      ctx.font = `${n.lift > 0.5 ? 600 : 500} ${n.level === 2 ? 10.5 : 9.5}px 'Inter Tight', sans-serif`;
+      ctx.fillText(n.label, n.x, n.y + n.r + 5 - n.lift * 3);
+    }
+  }
+  if (canSpace) ctx.letterSpacing = "0px";
+  ctx.globalAlpha = 1;
+}
+
+let last = performance.now();
+function frame(t) {
+  requestAnimationFrame(frame);
+  const dt = Math.min(50, t - last); last = t;
+  alpha = Math.max(ALPHA_FLOOR, alpha * 0.985);
+  const pw = ptr && PUSH ? (([x, y]) => ({ x, y, r: 140 / cam.k, push: PUSH }))(toWorld(ptr.x, ptr.y)) : null;
+  tick(ns, es, alpha, t, DRIFT, pw);
+
+  // ease the camera toward its target; zoom eases in log space so it feels even
+  const tg = cameraTarget(), s = snap || reduce ? 1 : 1 - Math.exp(-dt / 420);
+  snap = false;
+  cam.wx += (tg.wx - cam.wx) * s; cam.wy += (tg.wy - cam.wy) * s;
+  cam.ax += (tg.ax - cam.ax) * s; cam.ay += (tg.ay - cam.ay) * s;
+  cam.k *= (tg.k / cam.k) ** s;
+
+  draw(t);
+  sky.style.backgroundSize = `${28 * cam.k}px ${28 * cam.k}px`;
+  sky.style.backgroundPosition = `${cam.ax - cam.wx * cam.k}px ${cam.ay - cam.wy * cam.k}px`;
+}
+
+// ── pointer: hover anything (node, title, card) to light up its part of the web ──
+const tip = document.querySelector(".tip");
+let hotKey = "";
+function setHot(next) {
+  const key = next ? `${next.cluster}|${next.node ?? ""}` : "";
+  if (key === hotKey) return;
+  hotKey = key; hot = next;
+  for (const el of document.querySelectorAll("[data-hot]")) el.classList.toggle("is-hot", el.dataset.hot === next?.cluster);
+}
+addEventListener("pointermove", (ev) => {
+  if (ev.target === sky) {
+    ptr = { x: ev.clientX, y: ev.clientY };
+    hoverNode = nodeAt(ev.clientX, ev.clientY);
+    sky.classList.toggle("is-hover", !!hoverNode);
+    setHot(hoverNode ? { cluster: hoverNode.cluster, node: hoverNode.id } : null);
+    if (hoverNode) {
+      const c = CLUSTER[hoverNode.cluster], it = ITEM[hoverNode.id];
+      tip.innerHTML = `<span>${c ? `${c.num} · ${c.title.toUpperCase()}` : "AUGLE"}</span><b>${esc(it?.label ?? c?.title ?? "Everything Augle can see.")}</b><p>${esc(it?.text ?? c?.blurb ?? "Back to the overview.")}</p>`;
+      tip.style.left = `${ev.clientX}px`; tip.style.top = `${ev.clientY}px`;
+      tip.style.setProperty("--accent", ACCENT[hoverNode.cluster]);
+    }
+    tip.hidden = !hoverNode;
+    return;
+  }
+  ptr = null; hoverNode = null; tip.hidden = true; sky.classList.remove("is-hover");
+  const el = ev.target.closest?.("[data-hot], [data-node]");
+  setHot(el ? { cluster: el.dataset.hot ?? clusterOf(el.dataset.node), node: el.dataset.hot ? null : el.dataset.node } : null);
+});
+document.addEventListener("pointerleave", () => { ptr = null; hoverNode = null; tip.hidden = true; setHot(null); });
+
+// ── click a node: scroll its content into view; the camera follows the scroll ──
+const behavior = reduce ? "auto" : "smooth";
+function go(n) {
+  if (n.level === 0) return scrollTo({ top: 0, behavior });
+  const el = n.level === 1 ? document.getElementById(n.id) : document.querySelector(`[data-node="${n.id}"]`);
+  el.scrollIntoView({ behavior, block: n.level === 1 ? "start" : "center" });
+  const mark = n.level === 1 ? el.querySelector(".topic-head") : el;
+  mark.classList.remove("flash"); void mark.offsetWidth; mark.classList.add("flash");
+}
+sky.addEventListener("click", (ev) => { const n = nodeAt(ev.clientX, ev.clientY); if (n) go(n); });
+document.querySelectorAll("[data-overview]").forEach((el) => el.addEventListener("click", (ev) => { ev.preventDefault(); scrollTo({ top: 0, behavior }); }));
+
+// ?selfcheck: run the sim headless and report broken layouts in the console
+if (location.search.includes("selfcheck")) {
+  const g = buildGraph();
+  for (let i = 0; i < 600; i++) tick(g.ns, g.es, Math.max(ALPHA_FLOOR, 0.985 ** i), i * 16, 0.06, i % 50 < 10 ? { x: 0, y: 0, r: 200, push: 0.35 } : null);
+  const bad = g.ns.filter((n) => !Number.isFinite(n.x) || Math.hypot(n.x, n.y) > 3000).map((n) => n.id);
+  let overlaps = 0;
+  for (const a of g.ns) for (const b of g.ns) if (a !== b && Math.hypot(a.x - b.x, a.y - b.y) < a.r + b.r) overlaps++;
+  const ok = !bad.length && !overlaps && ITEMS.length >= 25 && ITEMS.length <= 40;
+  (ok ? console.info : console.error)("constellation self-check", ok ? "ok" : { bad, overlaps, items: ITEMS.length });
+}
+
+measure();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
